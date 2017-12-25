@@ -20,6 +20,10 @@ This seems okay, until you take a glance at the slides and notice that they seem
 
 Factor is `fval`. This is okay for arithmetic expressions. Not so okay for this grammar where it may be undefined until later. So you can't really pick either. Maybe a union within a union would be allowed. Or we define the union to be what the nonterminal returns itself. That would work.
 
+After consulting the TA's about this matter, I was asked the rhetorical question of whether or not one really needs to know _what_ identifier they've encountered, and that a good principle is that we don't need to actually store all the involved information. 
+
+I'm not sure how exactly this will help solve this problem. I suppose what you want to do in principle is substitute into known variable and function names, their return value or type. But this doesn't seem to matter for my examples because you can't know what a variable type is until you've parsed the declaration completely. I'll have to give it a try and see if I can get things to work.
+
 ### ExpressionList Analysis
 
 Let's start simple, and only try to specify how we'll analyze the sub grammar `<ExpressionList>`. 
