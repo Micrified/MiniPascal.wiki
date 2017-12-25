@@ -15,16 +15,22 @@ We must begin by defining the types returned by nonterminals. This is needed for
 
 This is nice, but also problematic. We have a `factor`, which is effectively both a constant and an identifer at the same time. We need to be able to return both!
 
-My solution is to define a dedicated return type for factor. We know that a factor may be the following.
+My solution is to define a dedicated return type for factor. We know factors can be identifiers or literal values. To accommodate both, I simple abstracted that into a single type and added as an field option for `YYTYPE`. 
 ```
-typedef union factor {
+typedef union {
     float   fval;
     integer ival;
+} Literal;
 
-}
+typedef union {
+    Literal lit;    // A literal (3.14, 42).
+    IdEntry *stp;   // Symbol table pointer (for everything else).
+} FactorValue;
+
+...
+
 %union {
-  IdEntry *stp;      // Symbol table pointer (identifiers).
-  float fval;        // Floating point value (constants).
+    FactorValue;
 }
 ```
 
