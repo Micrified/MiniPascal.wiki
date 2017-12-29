@@ -135,4 +135,6 @@ sign  : MP_ADDOP
 
 The `resolveOperation` function, found in `semantics.c` as well, simply ensures that the given primitives have matching classes. If they do not, it throws a warning, and type promotes the result to `real`. Simple enough.
 
-I've not put too much thought into the rest of the grammar yet, and there remain more things to do. For one, I think the `term` rule should verify no division by zero occurs. That should be easy to do. 
+I've not put too much thought into the rest of the grammar yet, and there remain more things to do. For one, I think the `term` rule should verify no division by zero occurs. 
+
+EDIT: Can't do that if we're just returning token-types. There's no way to know what is being divided except that it is an integer or float. This makes things quite nasty... 
