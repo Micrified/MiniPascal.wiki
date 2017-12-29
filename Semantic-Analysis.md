@@ -11,7 +11,7 @@ It's necessary to define exactly what each nonterminal rule can return in Bison.
 }
 ```
 
-This union type sense for a calculator, but not so much for a compiler. For one, a union only allows you to return _one_ type at a time. We need more. The factor in MiniPascal may be a number, or an identifier. This means it must be able to return both at any time. Hence, defining the token `factor` as `%token <fval> factor`, or `%token <strtabptr> factor` is not complete.
+This union type makes sense for a calculator, but not so much for a compiler. For one, a union only allows you to return _one_ type at a time. We need more. The factor in MiniPascal may be a number, or an identifier. This means it must be able to return both at any time. Hence, defining the token `factor` as `%token <fval> factor`, or `%token <strtabptr> factor` is not complete.
 
 I thought it would be simpler to just have all nonterminals return an integer that represents a token type. These won't be exactly the same tokens as are defined in `mpascal.y`. 
 
