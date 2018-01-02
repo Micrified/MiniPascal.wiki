@@ -27,7 +27,7 @@ It's necessary to define exactly what each nonterminal rule can return in Bison.
 
 This union type makes sense for a calculator, but not so much for a compiler. For one, a union only allows you to return _one_ type at a time. We need more. The factor in MiniPascal may be a number, or an identifier. This means it must be able to return both at any time. Hence, defining the token `factor` as `%token <fval> factor`, or `%token <strtabptr> factor` is not complete.
 
-Anyways, I only plan on implementing the `expression` rule for the meantime. It then suffices to build a `struct` that has all the fields you might need for an expression. I made the following struct: 
+Anyways, I only plan on implementing the `expression` rule for the meantime (and all rules that expression leads to). It then suffices to build a `struct` that has all the fields you might need for an expression and its sub-rules. I made the following struct: 
 
 ```
 typedef struct {
@@ -35,7 +35,7 @@ typedef struct {
     int         vi;        // Value-Index: Index of constant value in numtab.
 } exprType;
 ```
-A constant like `3` gets the token `TT_INTEGER`, and a index into the number table with the value `3`. Alternatively, an identifier `x` declared as `TT_INTEGER` gets the exact same struct, but with a value-index to NIL. Like I mentioned before, only constants can keep their literal values. The moment you introduce a variable or index into a array, then it has to be saved to the symbol table (which doesn't store any literals) and the value is lost. 
+A constant like `3` gets the token-type `TT_INTEGER`, and a index into the number table which holds the value `3`. Alternatively, an identifier `x` declared as `TT_INTEGER` gets the exact same struct, but with a value-index to NIL. Like I mentioned before, only constants keep their literal values. The moment you introduce a variable or index into a array, then it has to be saved to the symbol table (which doesn't store any literals) and the value is lost. 
 
 In any case, the `union` type for our parser is: 
 ```
@@ -80,7 +80,7 @@ Yes, we already have tokens returned by the `mpascal.lex` lexer (although define
 #define TT_BOOLEAN              16
 ```
 
-You might wonder what this "token classes" do. Well, that will be explained after you see the full rule for `factor`. 
+You might wonder what this "token classes" do. Well, that will be explained next. After that I'll get back to the factor rule implementation. For now though, I'll just show the rule so I can reference it.
 
 ```
 factor  : MP_ID                                           { $$ = (exprType){.tt = getTypeElseInstall(yytext, TT_UNDEFINED), .vi = NIL}; }
@@ -106,14 +106,14 @@ As for "reducing" more abstract types like arrays and functions to primitives, n
 
 * Applying `x -> 1 + (x mod 2)` to TT_FUNCTION_INTEGER results in `1 + (8 mod 2)` which is 1 (so `TT_INTEGER`).
 
-This concludes my explanation of the token-type and token-classes. 
+This concludes my explanation of the token-type and token-classes. It's basically just an explanation for why the numbers are the way they are. The only utility they serve is to make it easier to implement the semantic checking functions.
 
 ### Back to the factor rule
 
-The factor rules should now make a bit more sense.
-1. When you encounter `MP_ID`, you basically want to look up the `id` in the symbol table, and get the token-type `tt`. If you can't get that, then it's clearly undefined, and you return an `exprType` with a token-type `TT_UNDEFINED`. 
-2. When you encounter a function call, you need to do more than just lookup the type. You need to ensure that the type is of class `TC_FUNCTION` and then you need to figure out what return type it has `TT_INTEGER` or `TT_REAL`. Therefore, you "resolve" the function you expect to find to it's primitive. 
-3. When you encounter an array indexing, you do the same sort of things as you do when encountering a function call. You must expect that an identifier exists, and that it is of class `TC_ARRAY`. Finally, you must extract the primitive type from that and return it as the new token-type to the rule that uses it. 
+Lets now explain each of the lines in the factor rule:
+1. When you encounter `MP_ID`, you basically want to look up the `id` in the symbol table, and get the token-type `tt`. If you can't get that, then it's clearly undefined, and you return an `exprType` with a token-type `TT_UNDEFINED`. That most likely will trigger an error later up in the expression if its used.
+2. When you encounter a function call, you need to do more than just lookup the token-type. You need to ensure that the token-type is of class `TC_FUNCTION` and then you need to deduce the return type it has (`TT_INTEGER` or `TT_REAL`). Therefore, I wrote functions to "resolve" the token-type you expect to its primitive. 
+3. When you encounter an array index, you do the same sort of steps as you do when encountering a function call. You must expect that an identifier exists, and that it has a token-type of class `TC_ARRAY`. Finally, you must extract the primitive type from that and return it as the new token-type to the rule that uses it. 
 4. Encountering an `MP_INTEGER` allows you to directly return a `exprType` with a token-type of `TT_INTEGER` and a constant value that you interpreted from the `yytext` value. 
 5. Encountering an `MP_REAL` allows you to directly return a `exprType` with token-type `TT_REAL` and a constant value that you interpreted from the `yytext` value. 
 
@@ -124,6 +124,5 @@ And that basically concludes how the factor rule checking is implemented. As you
 2. We probably should save constant values to the symbol table. Nobody really explicitly divides by zero... 
 3. We need to implemented the remaining rules besides expressions.
 4. We need to fix a lot of the bugs with the error output. Often times the lines shown are wrong. 
-
 
 
