@@ -1,4 +1,18 @@
-Implementing the semantic analysis stage for the MiniPascal compiler will be done in a simplified manner. There won't be any abstract syntax trees involved, only rules in Bison. We do have the support of a symbol table though, as well as a string (or identifier) table. The latter is mostly just a implementation detail of the symbol table, and therefore not important. 
+Semantic Analysis for MiniPascal doesn't make use of a ABS (abstract syntax tree). That makes implementing all the checks a bit more difficult than usual I think. I've gone ahead and made the following bunch of supporting constructs for the semantic analysis.
+
+
+***
+
+### New Files
+
+1. `mptypes.h`: A header file to contain the types that the `mpascal.y` file will use, as well as it's own token-types.
+2. `debug.c/debug.h`: (Not technically new) A set of files that buffer the line being read, and provide formatted printing methods for errors and warnings. 
+3. `numtab.c/numtab.h`: A table of constants. Seems a bit silly, but I wanted one of the fields used in the type returned within the `mpascal.y` file to have a "pointer" to a number (if it was a constant). I didn't literally want to store the number there because then there's no way to signal "no-number". It's now an index into the symbol table, and when the index is `-1` or `NIL` it indicates there is no constant provided.
+4. `strtab.c/strtab.h`: A table that holds strings. Mostly used by `symtab.h`.
+5. `symtab.c/symtab.h`: The symbol table. Essentially stores a token-type (`tt`) along with an `identifier`. Mostly used by `mpascal.y` to check if an identifier exists or not (Yes, there is no constant field stored within the symbol table. This means that if you assign `x` the value `1` and then reference `x` later in an expression, it will know `x` is of type `TT_INTEGER`, but not of the constant value). This could be changed later, maybe.
+
+
+***
 
 ### Defining YYSTYPE
 
@@ -13,128 +27,103 @@ It's necessary to define exactly what each nonterminal rule can return in Bison.
 
 This union type makes sense for a calculator, but not so much for a compiler. For one, a union only allows you to return _one_ type at a time. We need more. The factor in MiniPascal may be a number, or an identifier. This means it must be able to return both at any time. Hence, defining the token `factor` as `%token <fval> factor`, or `%token <strtabptr> factor` is not complete.
 
-I thought it would be simpler to just have all nonterminals return an integer that represents a token type. These won't be exactly the same tokens as are defined in `mpascal.y`. 
+Anyways, I only plan on implementing the `expression` rule for the meantime. It then suffices to build a `struct` that has all the fields you might need for an expression. I made the following struct: 
 
+```
+typedef struct {
+    unsigned    tt;        // Token-Type.
+    int         vi;        // Value-Index: Index of constant value in numtab.
+} exprType;
+```
+A constant like `3` gets the token `TT_INTEGER`, and a index into the number table with the value `3`. Alternatively, an identifier `x` declared as `TT_INTEGER` gets the exact same struct, but with a value-index to NIL. Like I mentioned before, only constants can keep their literal values. The moment you introduce a variable or index into a array, then it has to be saved to the symbol table (which doesn't store any literals) and the value is lost. 
+
+In any case, the `union` type for our parser is: 
 ```
 %union {
-  unsigned tokenType;
+  exprType expr;
 }
 ```
-
-Let me give some justifications for this.
-
-1. First of all, we need to be able to deduce exactly what kind of information things like arrays and functions will be returning. So we need custom token types in our symbol table for arrays of integers and floats individually. The regular tokens don't cover this.
-2. We also need a way to "reduce" each token type to it's "primitive" form. For instance, a "Array of integers" returns an "integer" when indexed. A function returning a "real" may be tokenized as "function_real" but should be reduced to "real" when something is assigned the value of it's call. 
+When we expand beyond expressions, we can include additional fields like: `exprListType exprList`, and `assignType assignment` for the other rules (made those up). 
 
 
-With that said, here's how I defined the token types to be used in our symbol table (in `symtab.h`). 
+***
 
-```
-/* Token Types */
-#define TT_INTEGER              0
-#define TT_REAL                 1
-#define TT_ARRAY_INTEGER        2
-#define TT_ARRAY_REAL           3
-#define TT_FUNCTION_INTEGER     4
-#define TT_FUNCTION_REAL        5
+## Factor Rule
 
-#define TT_UNDEFINED            ~0
+As an example, I'll just explain how the factor rule works. Before this, I'll list what the token-types are. 
 
-/* Token Type Class Masks */
-#define TC_ARRAY                2
-#define TC_FUNCTION             4
-```
+### Token-Types
 
-This does everything I want. You can "reduce" everything here to a primitive using `TT_? % 2`. An array of integers becomes an integer: `(TT_ARRAY_INTEGER % 2) => 0 => TT_INTEGER`. A function returning a real reduces to a real. `(TT_FUNCTION_REAL % 2) => 1 => TT_REAL`. 
-
-Furthermore, you can basically classify them with the `TC_ARRAY` and `TC_FUNCTION` constants. Only `TT_ARRAY_INTEGER` and `TT_ARRAY_REAL` have the second bit set. Only `TT_FUNCTION_INTEGER` and `TT_FUNCTION_REAL` have the third bit set. If you mask an unknown number them `2` or `4` (the second and third bits), you can find out if they match the class you want by checking if the result is nonzero. Convenient (for now).
-
-
-### Expression Semantics
-
-To start off, semantic checking is applied to only a small subset of the grammar. I choose the subset of rules from `<expression>` and down to do this. Let's look at how that works. 
-
-Before showing the full set of actions on the sub-grammar, I'll explain the rules used for `<factor>`:
+Yes, we already have tokens returned by the `mpascal.lex` lexer (although defined in `mpascal.y`). But they aren't suitable for the semantic analysis stuff. Here's the list of new tokens so far (`mptypes.h`).
 
 ```
-factor  : MP_ID                                           { $$ = getTypeElseInstall(yytext, TT_UNDEFINED); }
-        | MP_ID MP_POPEN expressionList MP_PCLOSE         { $$ = resolveClass(yytext, TC_FUNCTION); }
-        | MP_ID MP_BOPEN expression MP_BCLOSE             { $$ = resolveClass(yytext, TC_ARRAY); }
-        | MP_INTEGER                                      { $$ = TT_INTEGER; }
-        | MP_REAL                                         { $$ = TT_REAL; }
+// Token-Types: Primitives.
+#define TT_UNDEFINED            0
+#define TT_INTEGER              1
+#define TT_REAL                 2
+
+// Token-Class: Array Mask.
+#define TC_ARRAY                4
+
+// Token-Types: Arrays.
+#define TT_ARRAY_INTEGER        4
+#define TT_ARRAY_REAL           5
+
+// Token-Class: Function Mask.
+#define TC_FUNCTION             8
+
+// Token-Types: Functions.
+#define TT_FUNCTION_INTEGER     8
+#define TT_FUNCTION_REAL        9
+
+// Token-Types: Boolean.
+#define TT_BOOLEAN              16
+```
+
+You might wonder what this "token classes" do. Well, that will be explained after you see the full rule for `factor`. 
+
+```
+factor  : MP_ID                                           { $$ = (exprType){.tt = getTypeElseInstall(yytext, TT_UNDEFINED), .vi = NIL}; }
+        | MP_ID MP_POPEN expressionList MP_PCLOSE         { $$ = (exprType){.tt = resolveTypeClass(yytext, TC_FUNCTION), .vi = NIL}; }
+        | MP_ID MP_BOPEN expression MP_BCLOSE             { $$ = (exprType){.tt = resolveTypeClass(yytext, TC_ARRAY), .vi = NIL}; }
+        | MP_INTEGER                                      { $$ = (exprType){.tt = TT_INTEGER, .vi = installNumber(atof(yytext))}; }
+        | MP_REAL                                         { $$ = (exprType){.tt = TT_REAL, .vi = installNumber(atof(yytext))}; }
         | MP_POPEN expression MP_PCLOSE                   { $$ = $2; }
         ;
 ```
 
-Let's start with what happens when you encounter `MP_ID`. The first thing to do is realize that an identifier may be several things.
-1. The name of a FUNCTION.
-2. The name of a PROGRAM.
-3. The name of a PROCEDURE.
-4. The name of a variable assigned a `real` or array of `real`. 
-5. The name of a variable assigned a `integer` or array of `integer`.
-6. A parameter name inside a function signature. 
+A `factor` may be a identifier like `x`, or a function call like: `x(<expressionList>)`, or an array index like `x[2+2]`. When an array like `x` get declared, it obviously has a type. I.E: An array of integers. Therefore you'll give it a token like `TT_ARRAY_INTEGER`. However, you'll often just want to know if it's an array, and if you need, what _primitive_ type it contains (integer/real). The classes you see next to the tokens serve to do broad categorization.
 
-And maybe some more I missed. For simply parsing an `MP_ID`, we really don't know exactly what it is. That would only be clear inside a more abstract rule. The best we can do is check if it already exists in our symbol table, and return the given type. If it doesn't exist, we'll just install it as an `TT_UNDEFINED` type. 
+* `TT_ARRAY_INTEGER` and `TT_ARRAY_REAL` have values 4 and 5 respectively. The mask for `TC_ARRAY` is 4. If you use `TC_ARRAY` as a mask and apply a bitwise-AND to two values, then you'll get a nonzero return value since both use have the third bit set. Notice no other types do. 
 
-That's exactly what `getTypeElseInstall(const char *identifier, unsigned tt)` does. It's located in `semantics.c`. 
+* `TT_FUNCTION_INTEGER` and `TT_FUNCTION_REAL` have values 8 and 9 respectively. The mask for `TC_FUNCTION` is 8. If you use it as a mask like described before, then you'll get a nonzero return value since both have the _fourth_ bit set. 
 
-The next two rules refer to a function called `resolveClass`. It's also located in `semantics.c`, but I've copied it here for convenience.
+This is how you can easily determine the category of a `TT_<type>` using a `TC_<class>`.
 
-```
-unsigned resolveClass (const char *identifier, unsigned mask) {
-    IdEntry *entry;
+As for "reducing" more abstract types like arrays and functions to primitives, notice that you can use the operation: `x -> 1 + (x mod 2)` to all of these values (except the primitives) to get one of the two primitive values.
 
-    // Verify: IdEntry exists. 
-    if ((entry = tableContains(identifier)) == NULL) {
-        fprintf(stderr, "Error: %s is undefined!\n", identifier);
-        exit(EXIT_SUCCESS);
-    }
+* Applying `x -> 1 + (x mod 2)` to TT_ARRAY_REAL results in `1 + (5 mod 2)` which is 2 (so `TT_REAL`). 
 
-    // Verify: Token-Type is of expected class.
-    if ((entry->tt & mask) == 0) {
-        fprintf(stderr, "Error: %s is not of class %u!\n", identifier, mask);
-        exit(EXIT_SUCCESS);
-    }
+* Applying `x -> 1 + (x mod 2)` to TT_FUNCTION_INTEGER results in `1 + (8 mod 2)` which is 1 (so `TT_INTEGER`).
 
-    // Resolve class to primitive (integer = 0, real = 1).
-    return (entry->tt % 2);
-}
-```
+This concludes my explanation of the token-type and token-classes. 
 
-It essentially takes an identifier, extracts the `IdEntry` for it (expecting it to exist), and then makes sure it is of the correct class (using a bitmask called `mask`). Finally, it resolves the class to the primitive it contains (as explained before). 
+### Back to the factor rule
 
-This makes sense in the context of the rules I'm using it in. One of them is clearly supposed to extract the value of a function, and the other the value of an indexed array. In both cases, you're going to expect an appropriate class (array or function) and want to resolve it down to the primitive types they contain (integer or real). 
+The factor rules should now make a bit more sense.
+1. When you encounter `MP_ID`, you basically want to look up the `id` in the symbol table, and get the token-type `tt`. If you can't get that, then it's clearly undefined, and you return an `exprType` with a token-type `TT_UNDEFINED`. 
+2. When you encounter a function call, you need to do more than just lookup the type. You need to ensure that the type is of class `TC_FUNCTION` and then you need to figure out what return type it has `TT_INTEGER` or `TT_REAL`. Therefore, you "resolve" the function you expect to find to it's primitive. 
+3. When you encounter an array indexing, you do the same sort of things as you do when encountering a function call. You must expect that an identifier exists, and that it is of class `TC_ARRAY`. Finally, you must extract the primitive type from that and return it as the new token-type to the rule that uses it. 
+4. Encountering an `MP_INTEGER` allows you to directly return a `exprType` with a token-type of `TT_INTEGER` and a constant value that you interpreted from the `yytext` value. 
+5. Encountering an `MP_REAL` allows you to directly return a `exprType` with token-type `TT_REAL` and a constant value that you interpreted from the `yytext` value. 
 
-The rest of the grammar is as follows: 
+And that basically concludes how the factor rule checking is implemented. As you go higher up the grammar, you run into terms and simpleExpressions. Both of these involve arithmetic operations like addition, subtraction, division, etc. Here is where I do reductions on literal expressions and check for divisions by zero. 
 
-```
-expression  : simpleExpression                            { $$ = $1; }
-            | simpleExpression MP_RELOP simpleExpression  { $$ = resolveOperation($1, $3); }
-            ;
+### Things to do.
+1. We don't have any block levels in use yet.
+2. We probably should save constant values to the symbol table. Nobody really explicitly divides by zero... 
+3. We need to implemented the remaining rules besides expressions.
+4. We need to fix a lot of the bugs with the error output. Often times the lines shown are wrong. 
 
-simpleExpression  : term                                  { $$ = $1; }
-                  | sign term                             { $$ = $2; }
-                  | simpleExpression MP_ADDOP term        { $$ = resolveOperation($1, $3); }
-                  ;
 
-term  : factor                                            { $$ = $1 }
-      | term MP_MULOP factor                              { $$ = resolveOperation($1, $3); }
-      ;
 
-factor  : MP_ID                                           { $$ = getTypeElseInstall(yytext, TT_UNDEFINED); }
-        | MP_ID MP_POPEN expressionList MP_PCLOSE         { $$ = resolveClass(yytext, TC_FUNCTION); }
-        | MP_ID MP_BOPEN expression MP_BCLOSE             { $$ = resolveClass(yytext, TC_ARRAY); }
-        | MP_INTEGER                                      { $$ = TT_INTEGER; }
-        | MP_REAL                                         { $$ = TT_REAL; }
-        | MP_POPEN expression MP_PCLOSE                   { $$ = $2; }
-        ;
-
-sign  : MP_ADDOP
-      ;
-```
-
-The `resolveOperation` function, found in `semantics.c` as well, simply ensures that the given primitives have matching classes. If they do not, it throws a warning, and type promotes the result to `real`. Simple enough.
-
-I've not put too much thought into the rest of the grammar yet, and there remain more things to do. For one, I think the `term` rule should verify no division by zero occurs. 
-
-EDIT: Can't do that if we're just returning token-types. There's no way to know what is being divided except that it is an integer or float. This makes things quite nasty... 
