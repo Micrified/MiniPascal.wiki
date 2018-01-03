@@ -1,3 +1,5 @@
 Welcome to the MiniPascal wiki!
 
-Visit the sidebar for more pages.
+Table of Contents
+***
+[Semantic Checking](https://github.com/Micrified/MiniPascal/wiki/Semantic-Analysis)
