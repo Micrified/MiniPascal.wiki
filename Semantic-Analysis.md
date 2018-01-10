@@ -1,3 +1,6 @@
+
+** NOTE: Semantic Analysis is way out of data and doesn't represent the current semantic analysis scheme whatsoever. **
+
 Semantic Analysis for MiniPascal doesn't make use of a ABS (abstract syntax tree). That makes implementing all the checks a bit more difficult than usual I think. I've gone ahead and made the following bunch of supporting constructs for the semantic analysis.
 
 
@@ -124,5 +127,4 @@ And that basically concludes how the factor rule checking is implemented. As you
 2. We probably should save constant values to the symbol table. Nobody really explicitly divides by zero... 
 3. We need to implemented the remaining rules besides expressions.
 4. We need to fix a lot of the bugs with the error output. Often times the lines shown are wrong. 
-
 
