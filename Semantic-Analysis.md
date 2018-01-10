@@ -1,5 +1,5 @@
 
-** NOTE: Semantic Analysis is way out of data and doesn't represent the current semantic analysis scheme whatsoever. **
+** NOTE: Semantic Analysis is way out of data and doesn't represent the current semantic analysis scheme whatsoever.**
 
 Semantic Analysis for MiniPascal doesn't make use of a ABS (abstract syntax tree). That makes implementing all the checks a bit more difficult than usual I think. I've gone ahead and made the following bunch of supporting constructs for the semantic analysis.
 
